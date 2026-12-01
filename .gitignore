@@ -11,3 +11,5 @@ Takeout/
 __pycache__/
 *.pyc
 .venv/
+실패화면/
+건너뜀기록.txt

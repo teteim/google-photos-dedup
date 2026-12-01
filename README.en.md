@@ -101,7 +101,8 @@ python delete_photos.py 지울목록_확실.txt --limit 10
 3. Run again with `--limit 0` for everything. ~3–4 seconds per photo, so 10,000 photos take roughly 10–15 hours.
 
 - Progress is logged to `지운기록.txt`; stop anytime with `Ctrl+C` and re-run to resume.
-- It stops by itself after 5 failures in a row.
+- Each failure is retried up to 3 times; after 5 failures in a row it pauses 10 minutes and continues. Screens of final failures are saved to `실패화면/`.
+- **Burst photos are skipped by default.** Deleting a burst in Google Photos shows a menu ("all N photos" / "only this photo"), and burst frames look nearly identical, so they are easy false positives. Use `--burst current` to delete only that single frame. (The "all N photos" option is never clicked.)
 
 ## Limitations
 

@@ -22,11 +22,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PROFILE_DIR = os.path.join(HERE, "구글포토_자동화_프로필")
 DONE_LOG = os.path.join(HERE, "지운기록.txt")
 FAIL_LOG = os.path.join(HERE, "실패기록.txt")
+SHOT_DIR = os.path.join(HERE, "실패화면")
+SKIP_LOG = os.path.join(HERE, "건너뜀기록.txt")
+SKIPPED = "연속 촬영(버스트) 사진이라 건너뜀"
+BURST_MARKS = ["버스트 썸네일", "Burst thumbnail"]           # 연속 촬영 사진 표시
+ONLY_THIS = ["현재 사진만 해당", "Only this photo"]            # 버스트 메뉴의 '이 사진만' (영어는 추정)
+COOLDOWN_MIN = 10  # 연속 실패 시 쉬는 시간(분)
 
 # 구글 포토 화면 언어별 버튼 이름 (한국어는 실제 확인, 영어는 추정값)
 TOOLBAR_LABELS = ["휴지통으로 이동", "Move to trash", "Delete"]
 CONFIRM_LABELS = ["휴지통으로 이동", "Move to trash"]
 MAX_FAIL_IN_ROW = 5
+BURST_MODE = {"current": False}
 
 
 def read_list(path):
@@ -43,10 +50,12 @@ def read_list(path):
 
 
 def read_done():
-    if not os.path.exists(DONE_LOG):
-        return set()
-    with open(DONE_LOG, encoding="utf-8") as f:
-        return {l.strip() for l in f if l.strip()}
+    done = set()
+    for path in [DONE_LOG] + ([SKIP_LOG] if not BURST_MODE["current"] else []):
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                done |= {l.strip() for l in f if l.strip()}
+    return done
 
 
 def append(path, text):
@@ -95,10 +104,19 @@ def ensure_login(page):
 
 
 def trash_one(page, url):
-    """한 장 지우기. 성공하면 None, 실패하면 이유 문자열"""
+    """한 장 지우기 1회 시도. 성공하면 None, 실패하면 이유 문자열"""
     safe_goto(page, url)
     if "/photo/" not in page.url:
         return "사진 페이지가 아님 (이미 지워졌거나 주소가 바뀜)"
+    try:
+        page.wait_for_load_state("networkidle", timeout=6000)  # 페이지가 다 준비될 때까지
+    except PWTimeout:
+        pass
+    page.keyboard.press("Escape")  # 혹시 떠 있는 안내 창 닫기
+
+    burst = page.locator(", ".join(f'button[aria-label^="{m}"]' for m in BURST_MARKS))
+    if burst.count() and not BURST_MODE["current"]:
+        return SKIPPED
 
     sel = ", ".join(f'button[aria-label="{l}"]:visible' for l in TOOLBAR_LABELS)
     btn = page.locator(sel)
@@ -106,13 +124,46 @@ def trash_one(page, url):
         btn.first.wait_for(state="visible", timeout=15000)
     except PWTimeout:
         return "휴지통 버튼 없음 (이미 지워졌거나, 공유받은 사진이라 못 지움)"
-    btn.first.click()
 
-    dialog = page.locator('[role="dialog"]:visible')
+    dialog = page.locator('[role="dialog"]:visible, [role="alertdialog"]:visible')
+    menu = page.locator('[role="menu"]:visible').filter(has_text=ONLY_THIS[0]).or_(
+        page.locator('[role="menu"]:visible').filter(has_text=ONLY_THIS[1]))
+    either = dialog.or_(menu)
+    btn.first.click()
     try:
-        dialog.first.wait_for(state="visible", timeout=10000)
+        either.first.wait_for(state="visible", timeout=6000)
     except PWTimeout:
-        return "확인 창이 안 뜸"
+        # 버튼이 안 먹었으면 단축키(#)로 한 번 더
+        page.keyboard.press("Shift+Digit3")
+        try:
+            either.first.wait_for(state="visible", timeout=6000)
+        except PWTimeout:
+            return "확인 창이 안 뜸"
+
+    if menu.count():
+        # 연속 촬영 사진: '사진 총 N장'은 절대 누르지 않음
+        if not BURST_MODE["current"]:
+            page.keyboard.press("Escape")
+            return SKIPPED
+        item = None
+        for label in ONLY_THIS:
+            c = menu.first.get_by_role("menuitem", name=label, exact=True)
+            if c.count():
+                item = c.first
+                break
+        if item is None:
+            page.keyboard.press("Escape")
+            return "버스트 메뉴에서 '현재 사진만'을 못 찾음"
+        item.click()
+        try:
+            menu.first.wait_for(state="hidden", timeout=10000)
+        except PWTimeout:
+            return "버스트 메뉴가 안 닫힘"
+        try:  # 확인 창이 한 번 더 뜨는 경우 대비
+            dialog.first.wait_for(state="visible", timeout=3000)
+        except PWTimeout:
+            time.sleep(0.8)
+            return None
     confirm = None
     for label in CONFIRM_LABELS:
         c = dialog.first.get_by_role("button", name=label, exact=True)
@@ -132,12 +183,34 @@ def trash_one(page, url):
     return None
 
 
+def trash_with_retry(page, url, n, tries=3):
+    """실패하면 새로고침 후 최대 3번까지 다시 시도. 끝내 실패하면 화면을 캡처해 둠"""
+    reason = None
+    for t in range(tries):
+        try:
+            reason = trash_one(page, url)
+        except Exception as e:
+            reason = f"오류: {type(e).__name__}"
+        if reason is None or reason == SKIPPED or reason.startswith("사진 페이지가 아님") or reason.startswith("휴지통 버튼 없음"):
+            return reason
+        time.sleep(3 + 3 * t)
+    try:
+        os.makedirs(SHOT_DIR, exist_ok=True)
+        page.screenshot(path=os.path.join(SHOT_DIR, f"{n:05d}.png"))
+    except Exception:
+        pass
+    return reason
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("listfile", help="결과 페이지에서 내보낸 지울목록 txt")
     ap.add_argument("--limit", type=int, default=10, help="이번에 지울 최대 장수 (0이면 전부)")
+    ap.add_argument("--burst", choices=["skip", "current"], default="skip",
+                    help="연속 촬영 사진: skip=건너뛰기(기본), current=그 사진 한 장만 지우기")
     ap.add_argument("--delay", type=float, default=1.5, help="한 장 지우고 쉬는 시간(초)")
     args = ap.parse_args()
+    BURST_MODE["current"] = args.burst == "current"
 
     urls = read_list(args.listfile)
     done = read_done()
@@ -161,17 +234,19 @@ def main():
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         ensure_login(page)
 
-        ok = fail = fail_row = 0
+        ok = fail = fail_row = skip = 0
+        cooldowns = 0
         start = time.time()
         try:
             for i, url in enumerate(todo, 1):
-                try:
-                    reason = trash_one(page, url)
-                except Exception as e:
-                    reason = f"오류: {type(e).__name__}"
-                if reason is None:
+                reason = trash_with_retry(page, url, i)
+                if reason == SKIPPED:
+                    skip += 1
+                    append(SKIP_LOG, url)
+                elif reason is None:
                     ok += 1
                     fail_row = 0
+                    cooldowns = 0
                     append(DONE_LOG, url)
                 else:
                     fail += 1
@@ -179,20 +254,26 @@ def main():
                     append(FAIL_LOG, f"{url}\t{reason}")
                 el = time.time() - start
                 left = (el / i) * (len(todo) - i)
-                print(f"[{i:,}/{len(todo):,}] 성공 {ok:,} · 실패 {fail:,} · 남은 시간 약 {int(left//3600)}시간 {int(left%3600//60)}분"
+                print(f"[{i:,}/{len(todo):,}] 성공 {ok:,} · 실패 {fail:,} · 건너뜀 {skip:,} · 남은 시간 약 {int(left//3600)}시간 {int(left%3600//60)}분"
                       + (f"  ← {reason}" if reason else ""), flush=True)
                 if fail_row >= MAX_FAIL_IN_ROW:
-                    print(f"\n연속 {MAX_FAIL_IN_ROW}번 실패해서 멈췄어요. 구글 화면이 바뀌었거나 잠깐 막혔을 수 있어요.")
-                    print("크롬 창 화면을 캡처해서 Claude에게 보여주세요.")
-                    break
+                    if cooldowns >= 2:
+                        print(f"\n쉬었다 해도 계속 실패해서 멈췄어요. '실패화면' 폴더의 캡처를 Claude에게 보여주세요.")
+                        break
+                    cooldowns += 1
+                    fail_row = 0
+                    print(f"\n연속 {MAX_FAIL_IN_ROW}번 실패 → 구글이 잠깐 막았을 수 있어서 {COOLDOWN_MIN}분 쉬었다가 다시 할게요...")
+                    time.sleep(COOLDOWN_MIN * 60)
+                    safe_goto(page, "https://photos.google.com/")
+                    time.sleep(3)
                 time.sleep(args.delay + random.uniform(0, 0.7))
         except KeyboardInterrupt:
             print("\n멈췄어요. 다시 실행하면 이어서 해요.")
         ctx.close()
 
-    print(f"\n끝! 휴지통으로 이동 {ok:,}장, 실패 {fail:,}장")
+    print(f"\n끝! 휴지통으로 이동 {ok:,}장, 실패 {fail:,}장, 연속 촬영이라 건너뜀 {skip:,}장")
     if fail:
-        print("실패한 사진은 '실패기록.txt'에 있어요.")
+        print("실패한 사진은 '실패기록.txt'에 있어요. 다시 실행하면 실패한 사진도 다시 시도해요.")
 
 
 if __name__ == "__main__":
