@@ -108,7 +108,7 @@ def trash_one(page, url):
     safe_goto(page, url)
     if "/photo/" not in page.url:
         return "사진 페이지가 아님 (이미 지워졌거나 주소가 바뀜)"
-    page.keyboard.press("Escape")  # 혹시 떠 있는 안내 창 닫기
+    # 주의: 사진 화면에서 Esc를 누르면 사진에서 나가버리므로 누르지 않음
 
     burst = page.locator(", ".join(f'button[aria-label^="{m}"]' for m in BURST_MARKS))
     if burst.count() and not BURST_MODE["current"]:
@@ -126,6 +126,8 @@ def trash_one(page, url):
         page.locator('[role="menu"]:visible').filter(has_text=ONLY_THIS[1]))
     either = dialog.or_(menu)
     def press_trash():
+        if "/photo/" not in page.url:  # 사진 화면에서 벗어났으면 누르지 않음
+            raise PWTimeout("사진 화면이 아님")
         page.mouse.move(640, 300)   # 마우스를 움직여 숨은 도구 막대를 보이게
         page.mouse.move(1100, 30)
         btn.first.click(timeout=8000)
