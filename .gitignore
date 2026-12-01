@@ -1,0 +1,13 @@
+# 개인정보 — 절대 올리지 않기 / Personal data — never commit
+구글포토_자동화_프로필/
+지운기록.txt
+실패기록.txt
+지울목록*.txt
+중복정리_결과/
+Takeout/
+*.zip
+
+# Python
+__pycache__/
+*.pyc
+.venv/
