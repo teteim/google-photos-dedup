@@ -235,6 +235,7 @@ def main():
         ensure_login(page)
 
         ok = fail = fail_row = skip = 0
+        finished = False
         cooldowns = 0
         start = time.time()
         try:
@@ -267,11 +268,16 @@ def main():
                     safe_goto(page, "https://photos.google.com/")
                     time.sleep(3)
                 time.sleep(args.delay + random.uniform(0, 0.7))
+            else:
+                finished = True
         except KeyboardInterrupt:
             print("\n멈췄어요. 다시 실행하면 이어서 해요.")
         ctx.close()
 
-    print(f"\n끝! 휴지통으로 이동 {ok:,}장, 실패 {fail:,}장, 연속 촬영이라 건너뜀 {skip:,}장")
+    if finished:
+        print(f"\n전부 끝났어요! 휴지통으로 이동 {ok:,}장, 실패 {fail:,}장, 연속 촬영이라 건너뜀 {skip:,}장")
+    else:
+        print(f"\n중간에 멈췄어요 (다시 실행하면 이어서 해요). 이번에 휴지통으로 이동 {ok:,}장, 실패 {fail:,}장, 건너뜀 {skip:,}장")
     if fail:
         print("실패한 사진은 '실패기록.txt'에 있어요. 다시 실행하면 실패한 사진도 다시 시도해요.")
 

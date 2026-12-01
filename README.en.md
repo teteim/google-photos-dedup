@@ -2,19 +2,31 @@
 
 **English** | [한국어](README.md)
 
-iPhone Photos has a "Merge Duplicates" feature. Google Photos doesn't.
-This tool analyzes your **Google Takeout** export on your own PC, finds photos that look the same, and — once you pick what to keep — **moves the duplicates to the Google Photos trash automatically**.
+iPhone Photos has "Merge Duplicates". Google Photos doesn't.
+This tool analyzes your **Google Takeout** export on your own PC, finds **photos that look the same**, and — once you pick what to delete — **moves them to the Google Photos trash automatically**.
 
 - No API key or Google Cloud project needed.
-- On Windows, everything runs by **drag-and-drop** onto a `.bat` file.
-- Your original files are never modified. Deleted items stay in the Google Photos trash for **30 days**.
+- On Windows, everything runs by **drag-and-drop**.
+- Photos never leave your PC. Deleted items stay in the Google Photos trash for **30 days** and can be restored.
 
-> Real-world run: 88,617 photos → 16,004 duplicate groups → 13,219 near-identical copies removed
+> **Real-world run**: 88,617 photos analyzed → 16,004 duplicate groups → 13,219 near-identical copies selected for deletion
 
 ![Report page](docs/images/report.png)
-*The report page groups similar photos. Green = keep, red = delete (suggested). Demo images.*
+*Report page (demo images). Similar photos are grouped; green = keep, red = delete (suggested).*
 
-> ⚠️ The report page, console messages, and helper `.bat` files are currently in **Korean**. The Python scripts work in any locale; see the button-label note below for the delete step.
+> ⚠️ The report page, console messages and `.bat` helpers are in **Korean**. The Python scripts work anywhere; see [Limitations](#limitations) for the UI-language note.
+
+## Contents
+
+1. [Real-world results](#real-world-results)
+2. [Why does it work this way?](#why-does-it-work-this-way)
+3. [How are duplicates detected?](#how-are-duplicates-detected)
+4. [Usage](#usage)
+5. [While it runs](#while-it-runs)
+6. [Limitations](#limitations)
+7. [Privacy](#privacy)
+
+---
 
 ## Real-world results
 
@@ -23,30 +35,29 @@ Screens from an actual run on an 88,000-photo library (photos pixelated for priv
 ![Real result - very similar](docs/images/real_similar.png)
 
 - **Group 1 · very similar**: the same post screenshotted twice, one minute apart. Same resolution and size, so only one is kept.
-- **Group 2 · very similar**: the same moment uploaded twice under different file names (`IMG_6050(1)`, `IMG_6051(1)`).
+- **Group 2 · very similar**: the same moment uploaded twice under different names (`IMG_6050(1)`, `IMG_6051(1)`).
 
 ![Real result - looks identical](docs/images/real_identical.png)
 
-- **Group 16004 · looks identical**: a single photo from 2007 had piled up as **three files with different names** (`P071120026.jpg`, `20071120_053102000_iOS.jpg`, `P071120026(1).jpg`) after phone changes and different backup paths. Despite the different names they were recognized as the same photo, and the largest original (24 KB) was suggested as the keeper.
-- **Group 16003**: a 2008 photo uploaded twice — once with the camera's file name (`P080526003_001.jpg`) and once with an iPhone file name (`IMG_0237.JPG`).
-
----
+- **Group 16004 · looks identical**: a single 2007 photo had piled up as **three files with different names** (`P071120026.jpg`, `20071120_053102000_iOS.jpg`, `P071120026(1).jpg`) after phone changes and different backup paths. They were still recognized as one photo, and the largest original (24 KB) was suggested as the keeper.
+- **Group 16003**: a 2008 photo uploaded twice — with the camera's file name (`P080526003_001.jpg`) and an iPhone file name (`IMG_0237.JPG`).
 
 ## Why does it work this way?
 
 Since March 2025, Google no longer lets third-party apps read your whole Google Photos library, and there has never been a delete API.
-So the tool works in two stages:
+So **finding happens on your PC, and deleting happens by auto-clicking in Chrome.**
 
 ![How it works](docs/images/why_en.png)
 
-| Stage | What it does | Files |
+| Step | What it does | Files |
 |---|---|---|
-| 1. Find | Analyze the Takeout export locally, group duplicates, build an HTML report | `find_duplicates.py`, `실행.bat` (run) |
-| 2. Delete | Open each selected photo's Google Photos URL in Chrome and click "Move to trash" | `delete_photos.py`, `지우기.bat` (delete) |
+| Find | Analyze the Takeout export, group duplicates, build a report page | `실행.bat` (run) → `find_duplicates.py` |
+| Review | Choose keep/delete in the report and export a list | `report.html` |
+| Delete | Open each listed photo in Chrome and click "Move to trash" | `지우기.bat` (delete) → `delete_photos.py` |
 
 ## How are duplicates detected?
 
-Using a **perceptual hash (pHash)**: each image is shrunk to 32×32 grayscale, reduced to its overall shape, and turned into a **64-bit fingerprint**. Two photos are compared by counting differing bits.
+With a **perceptual hash (pHash)**: each image is shrunk to 32×32 grayscale, reduced to its overall shape and turned into a **64-bit fingerprint**. Two photos are compared by counting differing bits.
 
 ![pHash comparison](docs/images/phash_en.png)
 
@@ -56,21 +67,27 @@ Using a **perceptual hash (pHash)**: each image is shrunk to 32×32 grayscale, r
 | 3–6 | ≈91%+ | Very similar |
 | 7+ | — | Different photo |
 
-- Catches recompressed messenger copies, resized copies, HEIC↔JPG conversions, etc.
-- Takeout-specific **false duplicates** — the same photo exported into both an album folder and a year folder, or an original plus its `-edited` file — are a single item in Google Photos, so they are merged and ignored.
-- In each group, the photo with the **highest resolution, then largest file size** is suggested as the one to keep.
+- **Caught**: recompressed messenger copies, resized copies, HEIC↔JPG conversions, the same photo uploaded twice under different names
+- **Not caught**: cropped versions, photos with a different composition
+- **Ignored automatically**: Takeout's false duplicates — the same photo exported into both an album folder and a year folder, or an original plus its `-edited` file. These are one item in Google Photos.
+- **Suggested keeper**: highest resolution, then largest file size
 
 ## Usage
 
-### Setup
+### 0. Setup
+
 1. Install [Python](https://www.python.org/downloads/) (check **Add python.exe to PATH**)
-2. Download this repository into one folder
-3. In [Google Takeout](https://takeout.google.com), select only **Google Photos** → export once → .zip
-4. Extract **all zip files into the same folder** (a photo and its `.json` metadata may be split across zips)
+2. Install **Chrome** (used by the delete step)
+3. Download this repository into one folder
+4. In [Google Takeout](https://takeout.google.com), select only **Google Photos** → **export once** → .zip
+5. Extract **all zip files into the same folder**
 
 ![Extracting Takeout](docs/images/takeout_en.png)
 
-### Step 1 — Find duplicates
+> Disk space: a 180 GB library needs 180 GB for the zips plus 180 GB extracted. If short on space, extract and delete the zips one at a time.
+
+### 1. Find
+
 ```bash
 pip install -r requirements.txt
 python find_duplicates.py "path/to/Takeout" --threshold 6
@@ -79,16 +96,20 @@ python find_duplicates.py "path/to/Takeout" --threshold 6
 
 ![Analysis](docs/images/analyze.png)
 
-- Tens of thousands of photos can take a few hours on the first run. Results are cached, so re-runs resume and are fast.
+- Tens of thousands of photos take a few hours the first time. Results are cached, so a re-run skips what's done.
 - When finished, `Takeout/중복정리_결과/report.html` opens.
 
-### Step 2 — Review
-In the report page:
-- Click a photo to toggle **keep ↔ delete**.
-- **"지울 목록 내보내기 (완전 똑같은 것만)"** = *Export delete list (identical only)* → downloads `지울목록_확실.txt`. Recommended for the first pass.
-- Groups where every photo is marked "delete" are skipped for safety.
+### 2. Review
 
-### Step 3 — Auto-delete
+In the report page:
+
+- Click a photo to toggle **keep ↔ delete** (leave it if you agree with the suggestion).
+- **"지울 목록 내보내기 (완전 똑같은 것만)"** = *Export delete list (identical only)* → `지울목록_확실.txt`. **Recommended first.**
+- **"지울 목록 내보내기 (전체)"** = *Export delete list (all)* → includes "very similar" groups.
+- Groups where every photo is marked "delete" are left out for safety.
+
+### 3. Delete
+
 ```bash
 python delete_photos.py 지울목록_확실.txt --limit 10
 ```
@@ -96,30 +117,53 @@ python delete_photos.py 지울목록_확실.txt --limit 10
 
 ![Deletion](docs/images/delete.png)
 
-1. Run a **10-photo test** first. On the first run, sign in to Google in the Chrome window that opens.
-2. Check your Google Photos **trash**.
-3. Run again with `--limit 0` for everything. ~3–4 seconds per photo, so 10,000 photos take roughly 10–15 hours.
+1. Run a **10-photo test** first. On the first run, **sign in to Google yourself** in the Chrome window that opens.
+2. Check the Google Photos **trash**.
+3. Run again with `--limit 0` for everything.
 
-- Progress is logged to `지운기록.txt`; stop anytime with `Ctrl+C` and re-run to resume.
-- Each failure is retried up to 3 times; after 5 failures in a row it pauses 10 minutes and continues. Screens of final failures are saved to `실패화면/`.
-- **Burst photos are skipped by default.** Deleting a burst in Google Photos shows a menu ("all N photos" / "only this photo"), and burst frames look nearly identical, so they are easy false positives. Use `--burst current` to delete only that single frame. (The "all N photos" option is never clicked.)
+**Time**: about 7 seconds per photo → roughly 20 hours for 10,000 photos. Leave it running overnight.
+
+| Option | Meaning |
+|---|---|
+| `--threshold 6` | How similar counts as duplicate. 2 = near-identical only, 10 = wide (catches bursts) |
+| `--limit 10` | How many to delete this run. 0 = all |
+| `--burst current` | Also delete burst photos (only that single frame). Default: skip |
+
+## While it runs
+
+**Keep on**
+- Disable sleep mode — the run stops when the PC sleeps.
+- Don't close the console or the automation Chrome window (minimizing is fine).
+
+**Handled automatically**
+- Each failure is retried up to 3 times after a reload.
+- After 5 failures in a row it pauses 10 minutes and continues. If it still fails after two pauses it stops and saves screenshots to `실패화면/`.
+- **Burst photos are skipped.** Deleting a burst shows an "all N photos / only this photo" menu, and burst frames look nearly identical, so they're easy false positives. **"All N photos" is never clicked.**
+
+**If it stops**
+- The last line says **"전부 끝났어요!"** (all done) or **"중간에 멈췄어요"** (stopped — just run again).
+- Deleted and skipped photos are logged (`지운기록.txt`, `건너뜀기록.txt`), so a re-run continues where it left off.
+- To stop manually: `Ctrl+C` in the console.
 
 ## Limitations
 
 - **The delete step automates the Google Photos web UI.** It may break whenever Google changes the page, and automated use may be a gray area under Google's terms. **Use at your own risk.**
-- Only the **Korean** Google Photos UI has been tested. English labels (`Move to trash`) are included but **unverified** — edit `TOOLBAR_LABELS` / `CONFIRM_LABELS` in `delete_photos.py` for your language.
-- **Images with almost no detail** (black screens, plain sky) and tripod burst shots may be grouped even when different. **Review the trash within 30 days.**
+- Only the **Korean** Google Photos UI has been tested. English labels (`Move to trash`, `Only this photo`) are included but **unverified** — edit `TOOLBAR_LABELS`, `CONFIRM_LABELS` and `ONLY_THIS` in `delete_photos.py` for your language.
+- Videos are only merged when byte-identical; similar videos are not detected.
+- **Images with almost no detail** (black screens, plain sky) can be grouped even when different. **Review the trash within 30 days.**
 
 ![Near-blank caution](docs/images/limits_en.png)
-- Videos are only merged when byte-identical; similar videos are not detected.
 
 ## Privacy
 
-All analysis happens locally; no photos leave your PC.
+All analysis happens locally; no photos are uploaded.
 These files contain personal data — **never share or commit them** (already in `.gitignore`):
 
-- `구글포토_자동화_프로필/` — the automation Chrome profile with your Google login
-- `중복정리_결과/`, `지울목록*.txt`, `지운기록.txt`, `실패기록.txt` — file paths and Google Photos URLs
+| File / folder | Contains |
+|---|---|
+| `구글포토_자동화_프로필/` | your Google login for the automation Chrome |
+| `중복정리_결과/`, `지울목록*.txt` | file paths, thumbnails, Google Photos URLs |
+| `지운기록.txt`, `건너뜀기록.txt`, `실패기록.txt`, `실패화면/` | Google Photos URLs, screenshots |
 
 ## License
 
