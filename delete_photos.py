@@ -108,10 +108,6 @@ def trash_one(page, url):
     safe_goto(page, url)
     if "/photo/" not in page.url:
         return "사진 페이지가 아님 (이미 지워졌거나 주소가 바뀜)"
-    try:
-        page.wait_for_load_state("networkidle", timeout=6000)  # 페이지가 다 준비될 때까지
-    except PWTimeout:
-        pass
     page.keyboard.press("Escape")  # 혹시 떠 있는 안내 창 닫기
 
     burst = page.locator(", ".join(f'button[aria-label^="{m}"]' for m in BURST_MARKS))
@@ -129,13 +125,19 @@ def trash_one(page, url):
     menu = page.locator('[role="menu"]:visible').filter(has_text=ONLY_THIS[0]).or_(
         page.locator('[role="menu"]:visible').filter(has_text=ONLY_THIS[1]))
     either = dialog.or_(menu)
-    btn.first.click()
+    def press_trash():
+        page.mouse.move(640, 300)   # 마우스를 움직여 숨은 도구 막대를 보이게
+        page.mouse.move(1100, 30)
+        btn.first.click(timeout=8000)
+
+    press_trash()
     try:
         either.first.wait_for(state="visible", timeout=6000)
     except PWTimeout:
-        # 버튼이 안 먹었으면 단축키(#)로 한 번 더
-        page.keyboard.press("Shift+Digit3")
+        # 버튼이 안 먹었으면 잠깐 기다렸다 한 번 더 누르기
+        time.sleep(1.5)
         try:
+            press_trash()
             either.first.wait_for(state="visible", timeout=6000)
         except PWTimeout:
             return "확인 창이 안 뜸"
