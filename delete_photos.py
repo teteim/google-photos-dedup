@@ -274,7 +274,10 @@ def main():
                 finished = True
         except KeyboardInterrupt:
             print("\n멈췄어요. 다시 실행하면 이어서 해요.")
-        ctx.close()
+        try:
+            ctx.close()
+        except Exception:
+            pass  # Ctrl+C로 크롬이 먼저 꺼진 경우
 
     if finished:
         print(f"\n전부 끝났어요! 휴지통으로 이동 {ok:,}장, 실패 {fail:,}장, 연속 촬영이라 건너뜀 {skip:,}장")
