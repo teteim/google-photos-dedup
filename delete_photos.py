@@ -3,7 +3,7 @@
 구글 포토 자동 삭제 (휴지통으로 이동)
 
 사용법:
-    python delete_photos.py 지울목록_확실.txt [--limit 10] [--delay 0.5]
+    python delete_photos.py 지울목록_확실.txt [--limit 10] [--delay 2.0]
 
 - 목록에 있는 구글 포토 주소를 하나씩 열어서 '휴지통으로 이동'을 누릅니다.
 - 휴지통에 60일 동안 남으니 잘못 지워도 되살릴 수 있어요.
@@ -210,7 +210,7 @@ def main():
     ap.add_argument("--limit", type=int, default=10, help="이번에 지울 최대 장수 (0이면 전부)")
     ap.add_argument("--burst", choices=["skip", "current"], default="skip",
                     help="연속 촬영 사진: skip=건너뛰기(기본), current=그 사진 한 장만 지우기")
-    ap.add_argument("--delay", type=float, default=0.5, help="한 장 지우고 쉬는 시간(초)")
+    ap.add_argument("--delay", type=float, default=2.0, help="한 장 지우고 쉬는 시간(초)")
     args = ap.parse_args()
     BURST_MODE["current"] = args.burst == "current"
 
@@ -269,7 +269,7 @@ def main():
                     time.sleep(COOLDOWN_MIN * 60)
                     safe_goto(page, "https://photos.google.com/")
                     time.sleep(3)
-                time.sleep(args.delay + random.uniform(0, 0.3))
+                time.sleep(args.delay + random.uniform(0, 0.7))
             else:
                 finished = True
         except KeyboardInterrupt:
