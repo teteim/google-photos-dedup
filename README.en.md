@@ -37,6 +37,8 @@ Screens from an actual run on an 88,000-photo library (photos pixelated for priv
 Since March 2025, Google no longer lets third-party apps read your whole Google Photos library, and there has never been a delete API.
 So the tool works in two stages:
 
+![How it works](docs/images/why_en.png)
+
 | Stage | What it does | Files |
 |---|---|---|
 | 1. Find | Analyze the Takeout export locally, group duplicates, build an HTML report | `find_duplicates.py`, `실행.bat` (run) |
@@ -45,6 +47,8 @@ So the tool works in two stages:
 ## How are duplicates detected?
 
 Using a **perceptual hash (pHash)**: each image is shrunk to 32×32 grayscale, reduced to its overall shape, and turned into a **64-bit fingerprint**. Two photos are compared by counting differing bits.
+
+![pHash comparison](docs/images/phash_en.png)
 
 | Differing bits | Match | Label |
 |---|---|---|
@@ -63,6 +67,8 @@ Using a **perceptual hash (pHash)**: each image is shrunk to 32×32 grayscale, r
 2. Download this repository into one folder
 3. In [Google Takeout](https://takeout.google.com), select only **Google Photos** → export once → .zip
 4. Extract **all zip files into the same folder** (a photo and its `.json` metadata may be split across zips)
+
+![Extracting Takeout](docs/images/takeout_en.png)
 
 ### Step 1 — Find duplicates
 ```bash
@@ -101,7 +107,9 @@ python delete_photos.py 지울목록_확실.txt --limit 10
 
 - **The delete step automates the Google Photos web UI.** It may break whenever Google changes the page, and automated use may be a gray area under Google's terms. **Use at your own risk.**
 - Only the **Korean** Google Photos UI has been tested. English labels (`Move to trash`) are included but **unverified** — edit `TOOLBAR_LABELS` / `CONFIRM_LABELS` in `delete_photos.py` for your language.
-- **Near-blank images** (black screens, white document screenshots) and tripod burst shots may be grouped even when different. **Review the trash within 30 days.**
+- **Images with almost no detail** (black screens, plain sky) and tripod burst shots may be grouped even when different. **Review the trash within 30 days.**
+
+![Near-blank caution](docs/images/limits_en.png)
 - Videos are only merged when byte-identical; similar videos are not detected.
 
 ## Privacy
