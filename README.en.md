@@ -70,7 +70,7 @@ With a **perceptual hash (pHash)**: each image is shrunk to 32×32 grayscale, re
 - **Caught**: recompressed messenger copies, resized copies, HEIC↔JPG conversions, the same photo uploaded twice under different names
 - **Not caught**: cropped versions, photos with a different composition
 - **Ignored automatically**: Takeout's false duplicates — the same photo exported into both an album folder and a year folder, or an original plus its `-edited` file. These are one item in Google Photos.
-- **Suggested keeper**: highest resolution, then largest file size
+- **Suggested keeper**: highest resolution, then largest file size (screenshots: highest resolution, then earliest)
 
 ## Usage
 
@@ -109,6 +109,13 @@ In the report page:
   - Screenshots of the same screen often differ in tiny text (clock, battery, like counts), which flips a few fingerprint bits, so they tend to land in "very similar" rather than "looks identical".
   - Turn on **"📱 캡처 묶음만 보기"** (*show screenshot groups only*) and skim before exporting — *different* screenshots with a similar layout can be grouped too.
   - A file counts as a screenshot if its name contains screenshot/스크린샷/캡처, or it is a PNG (iPhone screenshots are `IMG_1234.PNG`).
+  - For screenshot groups the **earliest** capture is suggested as the keeper instead of the largest file (clutter like a notification banner makes the file bigger).
+
+![Why screenshots land in very similar](docs/images/shots_en.png)
+
+![Screenshot groups only](docs/images/report_shots.png)
+*Report with "📱 show screenshot groups only" turned on (demo images)*
+
 - **"지울 목록 내보내기 (전체)"** = *Export delete list (all)* → includes "very similar" groups.
 - Groups where every photo is marked "delete" are left out for safety.
 

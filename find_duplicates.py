@@ -226,7 +226,11 @@ def find_groups(items, threshold):
 
 
 def pick_keep(group):
-    """남길 사진 추천: 해상도 큰 것 → 파일 큰 것 → 먼저 찍은 것"""
+    """남길 사진 추천
+    - 일반 사진: 해상도 큰 것 → 파일 큰 것 → 먼저 찍은 것
+    - 캡처 묶음: 해상도 큰 것 → 먼저 찍은 것 (캡처는 알림 배너 등 군더더기가 많을수록 파일이 커져서 용량 기준이 안 맞음)"""
+    if all(is_screenshot(x) for x in group):
+        return max(group, key=lambda x: (x.get("w", 0) * x.get("h", 0), -x.get("time", 0)))
     return max(group, key=lambda x: (x.get("w", 0) * x.get("h", 0), x["size"], -x.get("time", 0)))
 
 
