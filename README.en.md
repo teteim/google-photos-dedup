@@ -105,6 +105,10 @@ In the report page:
 
 - Click a photo to toggle **keep ↔ delete** (leave it if you agree with the suggestion).
 - **"지울 목록 내보내기 (완전 똑같은 것만)"** = *Export delete list (identical only)* → `지울목록_확실.txt`. **Recommended first.**
+- **"지울 목록 내보내기 (캡처, 거의 비슷함까지)"** = *Export screenshots, incl. very similar* → `지울목록_캡처.txt`, screenshot groups only.
+  - Screenshots of the same screen often differ in tiny text (clock, battery, like counts), which flips a few fingerprint bits, so they tend to land in "very similar" rather than "looks identical".
+  - Turn on **"📱 캡처 묶음만 보기"** (*show screenshot groups only*) and skim before exporting — *different* screenshots with a similar layout can be grouped too.
+  - A file counts as a screenshot if its name contains screenshot/스크린샷/캡처, or it is a PNG (iPhone screenshots are `IMG_1234.PNG`).
 - **"지울 목록 내보내기 (전체)"** = *Export delete list (all)* → includes "very similar" groups.
 - Groups where every photo is marked "delete" are left out for safety.
 

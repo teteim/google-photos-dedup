@@ -256,9 +256,22 @@ def google_url(item):
     return ""
 
 
+SHOT_WORDS = ["screenshot", "screen shot", "스크린샷", "캡처", "캡쳐", "capture"]
+
+
+def is_screenshot(x):
+    """캡처 사진인지 추측: 이름에 screenshot/캡처 등이 있거나, PNG 파일 (아이폰 캡처는 IMG_1234.PNG)"""
+    name = os.path.basename(x["path"]).lower()
+    if any(w in name for w in SHOT_WORDS):
+        return True
+    return os.path.splitext(name)[1] == ".png"
+
+
 def build_report(groups, out_dir, root, total_files, total_items, threshold):
     groups.sort(key=lambda g: min(x["time"] for x in g), reverse=True)
     removable = sum(len(g) - 1 for g in groups)
+    shot_groups = [g for g in groups if all(is_screenshot(x) for x in g)]
+    shot_removable = sum(len(g) - 1 for g in shot_groups)
     url_found = 0
     cards = []
     for gi, g in enumerate(groups):
@@ -266,6 +279,7 @@ def build_report(groups, out_dir, root, total_files, total_items, threshold):
         g_sorted = [keep] + [x for x in g if x is not keep]
         dist = max(bin(int(keep["phash"], 16) ^ int(x["phash"], 16)).count("1") for x in g)
         kind = "완전 똑같아 보임" if dist <= 2 else "거의 비슷함"
+        shot = all(is_screenshot(x) for x in g)
         tiles = []
         for ti, x in enumerate(g_sorted):
             is_keep = x is keep
@@ -289,9 +303,9 @@ def build_report(groups, out_dir, root, total_files, total_items, threshold):
               </div>
             </div>""")
         cards.append(f"""
-        <section class="group" data-id="g{gi}" data-sure="{1 if dist <= 2 else 0}">
+        <section class="group" data-id="g{gi}" data-sure="{1 if dist <= 2 else 0}" data-shot="{1 if shot else 0}">
           <header>
-            <span class="gtitle">묶음 {gi+1} · {len(g)}장 · {kind}</span>
+            <span class="gtitle">묶음 {gi+1} · {len(g)}장 · {kind}</span>{'<span class="shotbadge">📱 캡처</span>' if shot else ''}
             <button class="openall">지울 사진 모두 열기</button>
             <label><input type="checkbox" class="done"> 정리 완료</label>
           </header>
@@ -330,15 +344,21 @@ def build_report(groups, out_dir, root, total_files, total_items, threshold):
  a.open{{color:#2563eb;font-weight:600;text-decoration:none}}
  .keep a.open{{color:#71717a;font-weight:400}}
  .hide-done .isdone{{display:none}}
+ .shots-only .group[data-shot="0"]{{display:none}}
+ .shotbadge{{background:#eef2ff;color:#4338ca;border-radius:10px;padding:2px 8px;font-size:12px;font-weight:600}}
+ button.exp.shot{{background:#4338ca}}
  button.exp{{background:#18181b;color:#fff;border:0;border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer}}
 </style></head><body>
 <div class="top">
   <h1>중복 사진 정리</h1>
   <p>파일 {total_files:,}개 → 구글 포토 기준 {total_items:,}장 분석 · 중복 묶음 <b>{len(groups):,}개</b> · 지워도 되는 사진 약 <b>{removable:,}장</b> (기준값 {threshold})</p>
-  <p>① 사진을 누르면 <b style="color:#16a34a">남기기</b> ↔ <b style="color:#ef4444">지우기</b>가 바뀌어요 ② <b>지울 사진 모두 열기</b> → 열린 구글 포토 탭마다 <b>#</b> 키(Shift+3) → '휴지통으로 이동' ③ '정리 완료' 체크</p>
+  <p>캡처 사진 묶음 <b>{len(shot_groups):,}개</b> · 지워도 되는 캡처 약 <b>{shot_removable:,}장</b></p>
+  <p>① 사진을 누르면 <b style="color:#16a34a">남기기</b> ↔ <b style="color:#ef4444">지우기</b>가 바뀌어요 ② <b>지울 목록 내보내기</b> → 받은 txt를 <b>지우기.bat</b>에 끌어다 놓기</p>
   <div class="bar"><div id="prog"></div></div>
-  <div class="filters"><label><input type="checkbox" id="hideDone"> 완료한 묶음 숨기기</label> <span id="cnt"></span>
+  <div class="filters"><label><input type="checkbox" id="hideDone"> 완료한 묶음 숨기기</label>
+   &nbsp;<label><input type="checkbox" id="shotsOnly"> 📱 캡처 묶음만 보기</label> <span id="cnt"></span>
    &nbsp; <button class="exp" data-mode="sure">지울 목록 내보내기 (완전 똑같은 것만)</button>
+   <button class="exp shot" data-mode="shots">지울 목록 내보내기 (캡처, 거의 비슷함까지)</button>
    <button class="exp" data-mode="all">지울 목록 내보내기 (전체)</button></div>
 </div>
 <main>{''.join(cards) if cards else '<p>중복 사진을 찾지 못했어요.</p>'}</main>
@@ -373,10 +393,11 @@ def build_report(groups, out_dir, root, total_files, total_items, threshold):
    }});
  }});
  document.querySelectorAll('button.exp').forEach(b=>b.addEventListener('click',()=>{{
-   const sure=b.dataset.mode==='sure', lines=[];
+   const mode=b.dataset.mode, lines=[];
    groups.forEach(g=>{{
      if(st.done[g.dataset.id]) return;            // 이미 정리 완료한 묶음은 빼기
-     if(sure && g.dataset.sure!=='1') return;
+     if(mode==='sure' && g.dataset.sure!=='1') return;
+     if(mode==='shots' && g.dataset.shot!=='1') return;  // 캡처 묶음만
      const tiles=[...g.querySelectorAll('.tile')];
      if(!tiles.some(t=>t.classList.contains('keep'))) return;  // 전부 지우기로 된 묶음은 안전을 위해 빼기
      tiles.filter(t=>t.classList.contains('del')&&t.dataset.url).forEach(t=>lines.push(g.dataset.id+'\\t'+t.dataset.url));
@@ -384,10 +405,11 @@ def build_report(groups, out_dir, root, total_files, total_items, threshold):
    if(!lines.length){{alert('내보낼 사진이 없어요.');return;}}
    const blob=new Blob([lines.join('\\n')+'\\n'],{{type:'text/plain'}});
    const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
-   a.download=sure?'지울목록_확실.txt':'지울목록_전체.txt'; a.click();
+   a.download={{sure:'지울목록_확실.txt',shots:'지울목록_캡처.txt',all:'지울목록_전체.txt'}}[mode]; a.click();
    alert(lines.length.toLocaleString()+'장을 목록으로 내보냈어요.');
  }}));
  document.getElementById('hideDone').addEventListener('change',e=>document.body.classList.toggle('hide-done',e.target.checked));
+ document.getElementById('shotsOnly').addEventListener('change',e=>document.body.classList.toggle('shots-only',e.target.checked));
  refresh();
 </script>
 </body></html>"""
